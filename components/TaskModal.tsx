@@ -1,0 +1,230 @@
+import React, { useState, useEffect } from 'react';
+import { Task, User, Priority, Role, AppFile } from '../types';
+import TrashIcon from './icons/TrashIcon';
+
+interface TaskModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  task: Task | null;
+  currentUser: User;
+  users: User[];
+  files: AppFile[];
+  onSave: (
+    task: Omit<Task, 'id_task' | 'date_created'> & { id_task?: number },
+    descriptionFile?: File | null
+  ) => void;
+  onDelete: (taskId: number) => void;
+  onSubmitTask: (taskId: number, file: File) => void;
+  onOpenFile: (fileId: number) => void;
+}
+
+const TaskModal: React.FC<TaskModalProps> = ({
+  isOpen,
+  onClose,
+  task,
+  currentUser,
+  users,
+  files,
+  onSave,
+  onDelete,
+  onSubmitTask,
+  onOpenFile,
+}) => {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [deadline, setDeadline] = useState('');
+  const [priority, setPriority] = useState<Priority>(Priority.MEDIUM);
+  const [assigneeId, setAssigneeId] = useState<number>(currentUser.user_id);
+  const [descriptionFile, setDescriptionFile] = useState<File | null>(null);
+  const [submissionFile, setSubmissionFile] = useState<File | null>(null);
+  const [canEdit, setCanEdit] = useState(false);
+
+  const isNewTask = task === null;
+  const isAdmin = currentUser.role === Role.ADMIN;
+  const canDelete = task && (isAdmin || task.assigner_id === currentUser.user_id);
+
+  useEffect(() => {
+    const isTaskCreator = task ? task.assigner_id === currentUser.user_id : false;
+    const canUserEdit = isNewTask || isAdmin || isTaskCreator;
+    setCanEdit(canUserEdit);
+    
+    if (task) {
+      setTitle(task.title);
+      setDescription(task.description);
+      setDeadline(task.deadline.split('T')[0]);
+      setPriority(task.priority);
+      setAssigneeId(task.assignee_id);
+    } else {
+      // Reset for new task
+      setTitle('');
+      setDescription('');
+      setDeadline('');
+      setPriority(Priority.MEDIUM);
+      setAssigneeId(currentUser.user_id);
+    }
+    setDescriptionFile(null);
+    setSubmissionFile(null);
+  }, [task, isOpen, currentUser]);
+  
+  if (!isOpen) return null;
+
+  const handleSave = () => {
+    if (!canEdit) return;
+    if (!title || !deadline) {
+        alert("Title and Deadline are required.");
+        return;
+    }
+    const savedTask = {
+      ...(task || {}),
+      title,
+      description,
+      deadline: new Date(deadline).toISOString(),
+      priority,
+      assignee_id: assigneeId,
+      assigner_id: task ? task.assigner_id : currentUser.user_id,
+      status: task ? task.status : 'Pending',
+    };
+    onSave(savedTask, descriptionFile);
+  };
+  
+  const handleSubmit = () => {
+    if (task && submissionFile) {
+      onSubmitTask(task.id_task, submissionFile);
+    } else {
+        alert("Please select a file to submit.");
+    }
+  };
+
+  const handleDescriptionFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      setDescriptionFile(e.target.files[0]);
+    }
+  };
+
+  const handleSubmissionFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      setSubmissionFile(e.target.files[0]);
+    }
+  };
+
+  const findFileById = (fileId?: number | null): AppFile | undefined => {
+    if (!fileId) return undefined;
+    return files.find(f => f.id_file === fileId);
+  }
+
+  const descriptionFileDetails = findFileById(task?.id_file);
+  const submissionFileDetails = findFileById(task?.submit_file_id);
+  
+  const commonInputClasses = "mt-1 block w-full bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm p-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-900 dark:text-gray-100";
+  const disabledInputClasses = "disabled:bg-gray-200 dark:disabled:bg-gray-700/50 disabled:cursor-not-allowed disabled:text-gray-500";
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex justify-center items-center">
+      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-8 w-full max-w-2xl m-4 max-h-[90vh] overflow-y-auto">
+        <div className="flex justify-between items-center mb-6">
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">{isNewTask ? 'Create Task' : 'Task Details'}</h2>
+          {canDelete && (
+            <button onClick={() => task && onDelete(task.id_task)} className="text-red-500 hover:text-red-700">
+                <TrashIcon className="w-6 h-6" />
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Title</label>
+            <input type="text" value={title} onChange={e => setTitle(e.target.value)} disabled={!canEdit} className={`${commonInputClasses} ${disabledInputClasses}`} />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Description</label>
+            <textarea value={description} onChange={e => setDescription(e.target.value)} rows={4} disabled={!canEdit} className={`${commonInputClasses} ${disabledInputClasses}`}></textarea>
+          </div>
+           <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Attach Description File</label>
+            {descriptionFileDetails && !descriptionFile && (
+              <div className="mt-1 text-sm">
+                <span>Current file: </span>
+                <a href="#" onClick={(e) => { e.preventDefault(); onOpenFile(descriptionFileDetails.id_file); }} className="font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
+                  {descriptionFileDetails.name}
+                </a>
+              </div>
+            )}
+            <input
+              type="file"
+              onChange={handleDescriptionFileChange}
+              disabled={!canEdit}
+              className="mt-2 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-900/50 dark:file:text-indigo-300 dark:hover:file:bg-indigo-900 disabled:opacity-50 disabled:cursor-not-allowed"
+            />
+            {descriptionFile && <p className="text-xs mt-1 text-gray-500">New file selected: {descriptionFile.name}</p>}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Deadline</label>
+              <input type="date" value={deadline} onChange={e => setDeadline(e.target.value)} disabled={!canEdit} className={`${commonInputClasses} ${disabledInputClasses}`} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Priority</label>
+              <select value={priority} onChange={e => setPriority(Number(e.target.value) as Priority)} disabled={!canEdit} className={`${commonInputClasses} ${disabledInputClasses}`}>
+                <option value={Priority.LOW}>Low</option>
+                <option value={Priority.MEDIUM}>Medium</option>
+                <option value={Priority.HIGH}>High</option>
+              </select>
+            </div>
+          </div>
+          {isAdmin && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Assign To</label>
+              <select value={assigneeId} onChange={e => setAssigneeId(Number(e.target.value))} disabled={!canEdit} className={`${commonInputClasses} ${disabledInputClasses}`}>
+                {users.map(u => <option key={u.user_id} value={u.user_id}>{u.email}</option>)}
+              </select>
+            </div>
+          )}
+
+          {!isNewTask && task.status === 'Completed' && (
+             <div className="bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200 p-3 rounded-md space-y-1">
+                <p><strong>Status:</strong> Completed</p>
+                <p><strong>Submitted on:</strong> {new Date(task.date_submit!).toLocaleString()}</p>
+                <p><strong>Score:</strong> {task.score}</p>
+                {descriptionFileDetails && (
+                    <p><strong>Description File: </strong> 
+                        <a href="#" onClick={(e) => { e.preventDefault(); onOpenFile(descriptionFileDetails.id_file); }} className="font-medium hover:underline">{descriptionFileDetails.name}</a>
+                    </p>
+                )}
+                {submissionFileDetails && (
+                    <p><strong>Submitted File: </strong>
+                        <a href="#" onClick={(e) => { e.preventDefault(); onOpenFile(submissionFileDetails.id_file); }} className="font-medium hover:underline">{submissionFileDetails.name}</a>
+                    </p>
+                )}
+            </div>
+          )}
+
+          {!isNewTask && task.status === 'Pending' && task.assignee_id === currentUser.user_id && (
+            <div className="border-t pt-4 mt-4 dark:border-gray-600">
+              <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">Submit Your Work</h3>
+               {descriptionFileDetails && (
+                 <div className="mb-3 text-sm">
+                    <span className="font-semibold text-gray-700 dark:text-gray-300">Description File: </span>
+                    <a href="#" onClick={(e) => { e.preventDefault(); onOpenFile(descriptionFileDetails.id_file); }} className="text-indigo-600 dark:text-indigo-400 hover:underline">{descriptionFileDetails.name}</a>
+                 </div>
+              )}
+              <input type="file" onChange={handleSubmissionFileChange} className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-900/50 dark:file:text-indigo-300 dark:hover:file:bg-indigo-900"/>
+              {submissionFile && <p className="text-xs mt-1 text-gray-500">Selected: {submissionFile.name}</p>}
+              <button onClick={handleSubmit} className="mt-4 w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-md">
+                Submit Task
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="mt-8 flex justify-end space-x-3">
+          <button onClick={onClose} className="bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 text-gray-800 dark:text-gray-100 font-bold py-2 px-4 rounded-md">Close</button>
+          {canEdit && (
+            <button onClick={handleSave} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-md">{isNewTask ? 'Create' : 'Save Changes'}</button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default TaskModal;
