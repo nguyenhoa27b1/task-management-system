@@ -49,7 +49,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, onGoogleLogin }) => {
         // @ts-ignore
         google.accounts.id.initialize({
             // IMPORTANT: Replace this with your actual Google Client ID
-            client_id: "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com",
+            client_id: "148328673757-i77a42b4dh0qf7dg2cu6lo0kvk4a5h3g.apps.googleusercontent.com",
             callback: handleCredentialResponse
         });
         // @ts-ignore
